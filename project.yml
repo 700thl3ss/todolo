@@ -1,0 +1,69 @@
+name: Todolo
+options:
+  bundleIdPrefix: com.todolo
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+
+targets:
+  Todolo:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: TodoloApp
+    settings:
+      base:
+        PRODUCT_NAME: Todolo
+        PRODUCT_BUNDLE_IDENTIFIER: com.todolo.app
+        INFOPLIST_FILE: TodoloApp/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: TodoloApp/Todolo.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SUPPORTS_LIVE_ACTIVITIES: NO
+    dependencies:
+      - target: TodoloWidgetExtension
+        embed: true
+
+  TodoloWidgetExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: TodoloWidget
+    settings:
+      base:
+        PRODUCT_NAME: TodoloWidgetExtension
+        PRODUCT_BUNDLE_IDENTIFIER: com.todolo.app.widget
+        INFOPLIST_FILE: TodoloWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_ENTITLEMENTS: TodoloWidget/TodoloWidget.entitlements
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: AppIntents.framework
+
+schemes:
+  Todolo:
+    build:
+      targets:
+        Todolo: all
+        TodoloWidgetExtension: all
+    run:
+      config: Debug
+    archive:
+      config: Release

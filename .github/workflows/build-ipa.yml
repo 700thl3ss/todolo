@@ -1,0 +1,172 @@
+name: Build Todolo IPA
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'source.json'
+      - 'README.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          xcode-select -p
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+
+      - name: Bump build number & generate Xcode project
+        run: |
+          BUILD_NUM="${{ github.run_number }}"
+          VERSION="1.0.${BUILD_NUM}"
+          sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"${VERSION}\"/" project.yml
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"${BUILD_NUM}\"/" project.yml
+          echo "APP_VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "BUILD_NUM=${BUILD_NUM}" >> "$GITHUB_ENV"
+          xcodegen generate
+
+      - name: Build unsigned Release app + widget extension
+        run: |
+          xcodebuild \
+            -project Todolo.xcodeproj \
+            -scheme Todolo \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_STYLE=Manual \
+            build
+
+      - name: Embed App Group entitlements & package IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/Todolo.app"
+          WIDGET_PATH="$APP_PATH/PlugIns/TodoloWidgetExtension.appex"
+
+          test -d "$APP_PATH"
+          test -d "$WIDGET_PATH"
+
+          # Ad-hoc sign extension FIRST, then main app, preserving App Group entitlements
+          # so SideStore / AltStore detects and rewrites the App Group with your Team ID.
+          codesign --force --sign - \
+            --entitlements TodoloWidget/TodoloWidget.entitlements \
+            "$WIDGET_PATH"
+
+          codesign --force --sign - \
+            --entitlements TodoloApp/Todolo.entitlements \
+            "$APP_PATH"
+
+          echo "=== Verifying Widget Entitlements ==="
+          codesign -d --entitlements :- "$WIDGET_PATH" | grep -q "group.com.todolo.app"
+
+          echo "=== Verifying App Entitlements ==="
+          codesign -d --entitlements :- "$APP_PATH" | grep -q "group.com.todolo.app"
+
+          rm -rf Payload Todolo.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qr Todolo.ipa Payload
+          IPA_SIZE=$(stat -f%z Todolo.ipa)
+          echo "IPA_SIZE=${IPA_SIZE}" >> "$GITHUB_ENV"
+          ls -lh Todolo.ipa
+
+      - name: Upload Todolo.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Todolo-iOS-IPA
+          path: Todolo.ipa
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.APP_VERSION }}
+          name: Todolo v${{ env.APP_VERSION }}
+          files: Todolo.ipa
+          generate_release_notes: true
+
+      - name: Update SideStore / AltStore source.json
+        run: |
+          export RELEASE_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+          REPO="${{ github.repository }}"
+          BRANCH="${{ github.ref_name }}"
+          TAG="v${{ env.APP_VERSION }}"
+          export DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/Todolo.ipa"
+          export ICON_URL="https://raw.githubusercontent.com/${REPO}/${BRANCH}/TodoloApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          export COMMIT_MSG=$(git log -1 --pretty=%s)
+
+          python3 - <<'EOF'
+          import json, os
+
+          source_path = "source.json"
+          versions = []
+          if os.path.exists(source_path):
+              try:
+                  with open(source_path, "r", encoding="utf-8") as f:
+                      existing = json.load(f)
+                  versions = existing.get("apps", [{}])[0].get("versions", [])
+              except Exception:
+                  versions = []
+
+          new_entry = {
+              "version": os.environ["APP_VERSION"],
+              "buildVersion": os.environ["BUILD_NUM"],
+              "date": os.environ["RELEASE_DATE"],
+              "localizedDescription": os.environ["COMMIT_MSG"],
+              "downloadURL": os.environ["DOWNLOAD_URL"],
+              "size": int(os.environ["IPA_SIZE"]),
+              "minOSVersion": "17.0"
+          }
+
+          versions = [v for v in versions if v.get("version") != new_entry["version"]]
+          versions.insert(0, new_entry)
+          versions = versions[:15]
+
+          source = {
+              "name": "Todolo",
+              "identifier": "com.todolo.source",
+              "subtitle": "Free customizable iOS To-Do widget app",
+              "iconURL": os.environ["ICON_URL"],
+              "tintColor": "#4F46E5",
+              "apps": [
+                  {
+                      "name": "Todolo",
+                      "bundleIdentifier": "com.todolo.app",
+                      "developerName": "Todolo",
+                      "subtitle": "Customizable interactive Home Screen to-do widgets",
+                      "localizedDescription": "Free, offline, paywall-free to-do lists with interactive iOS 17+ Home Screen widgets, 14 themes, custom colors/gradients/photos, fonts, alignments, and multiple lists.",
+                      "iconURL": os.environ["ICON_URL"],
+                      "tintColor": "#4F46E5",
+                      "category": "productivity",
+                      "versions": versions
+                  }
+              ],
+              "news": []
+          }
+
+          with open(source_path, "w", encoding="utf-8") as f:
+              json.dump(source, f, indent=2)
+              f.write("\n")
+          EOF
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add source.json
+          git diff --cached --quiet || git commit -m "Update source.json for v${{ env.APP_VERSION }} [skip ci]"
+          git push
