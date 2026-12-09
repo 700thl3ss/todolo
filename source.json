@@ -1,0 +1,31 @@
+{
+  "name": "Todolo",
+  "identifier": "com.todolo.source",
+  "subtitle": "Free customizable iOS To-Do widget app",
+  "iconURL": "https://raw.githubusercontent.com/700thl3ss/todolo/main/TodoloApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+  "tintColor": "#4F46E5",
+  "apps": [
+    {
+      "name": "Todolo",
+      "bundleIdentifier": "com.todolo.app",
+      "developerName": "Todolo",
+      "subtitle": "Customizable interactive Home Screen to-do widgets",
+      "localizedDescription": "Free, offline, paywall-free to-do lists with interactive iOS 17+ Home Screen widgets, 14 themes, custom colors/gradients/photos, fonts, alignments, and multiple lists.",
+      "iconURL": "https://raw.githubusercontent.com/700thl3ss/todolo/main/TodoloApp/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+      "tintColor": "#4F46E5",
+      "category": "productivity",
+      "versions": [
+        {
+          "version": "1.0.1",
+          "buildVersion": "1",
+          "date": "2026-12-09T04:04:44Z",
+          "localizedDescription": "Initial Todolo iOS widget app + SideStore auto-update workflow",
+          "downloadURL": "https://github.com/700thl3ss/todolo/releases/download/v1.0.1/Todolo.ipa",
+          "size": 729652,
+          "minOSVersion": "17.0"
+        }
+      ]
+    }
+  ],
+  "news": []
+}
